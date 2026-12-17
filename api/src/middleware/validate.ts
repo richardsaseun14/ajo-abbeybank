@@ -1,4 +1,4 @@
-import type { RequestHandler } from "express";
+import type { Request, RequestHandler } from "express";
 import type { ZodType } from "zod";
 import { badRequest } from "../lib/errors";
 
@@ -9,15 +9,24 @@ import { badRequest } from "../lib/errors";
  */
 export function validateBody(schema: ZodType): RequestHandler {
   return (req, _res, next) => {
-    const result = schema.safeParse(req.body);
-    if (!result.success) {
-      const issues = result.error.issues.map((issue) => ({
-        path: issue.path,
-        message: issue.message,
-      }));
-      throw badRequest("VALIDATION_FAILED", "Invalid request body", { issues });
-    }
-    req.body = result.data;
+    req.body = parseOrThrow(schema, req.body, "Invalid request body");
     next();
   };
+}
+
+/** The same check for the ?query=string. Returns the clean, typed values. */
+export function parseQuery<T>(schema: ZodType<T>, req: Request): T {
+  return parseOrThrow(schema, req.query, "Invalid query parameters");
+}
+
+function parseOrThrow<T>(schema: ZodType<T>, value: unknown, message: string): T {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    const issues = result.error.issues.map((issue) => ({
+      path: issue.path,
+      message: issue.message,
+    }));
+    throw badRequest("VALIDATION_FAILED", message, { issues });
+  }
+  return result.data;
 }

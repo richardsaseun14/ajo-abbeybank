@@ -271,7 +271,7 @@ it("/me without a session returns 401 UNAUTHORIZED", ...)
   - `topupSchema = { amountKobo: int, 100 (NGN 1) .. 100_000_000 }`. Constants in `shared/src/money.ts`: `MIN_TOPUP_KOBO = 100`, `MAX_TOPUP_KOBO = 100_000_000`, `MIN_CONTRIBUTION_KOBO = 100_000`, `MAX_CONTRIBUTION_KOBO = 100_000_000`, `MIN_MEMBERS = 2`, `MAX_MEMBERS = 12`.
   - `readIdempotencyKey(req): string` (UUID from `Idempotency-Key` header or throws 400 `IDEMPOTENCY_KEY_REQUIRED`).
   - `topUp(db, userId, amountKobo, key): Promise<WalletDto>` where `WalletDto = { balanceKobo: number }`.
-  - `listTransactions(db, userId, cursor?: string): Promise<{ items: WalletTxDto[]; nextCursor: string | null }>`; `WalletTxDto = { id; type; amountKobo (signed, from this wallet's entry); circleId: string|null; circleName: string|null; roundNumber: number|null; createdAt: string }`. Page size 20, newest first, cursor = `createdAt|id` of last item.
+  - `listTransactions(db, userId, cursor?: string): Promise<{ items: WalletTxDto[]; nextCursor: string | null }>`; `WalletTxDto = { id; type; amountKobo (signed, from this wallet's entry); circleId: string|null; circleName: string|null; roundNumber: number|null; createdAt: string }`. Page size 20, newest first, cursor = id of last item (Postgres compares its exact `(created_at, id)`).
   - Routes: `GET /api/wallet` -> `WalletDto`; `POST /api/wallet/topups` -> 201 `WalletDto`; `GET /api/wallet/transactions?cursor=`.
 
 - [ ] **Step 1: Write failing tests**

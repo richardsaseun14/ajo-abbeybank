@@ -8,6 +8,7 @@ import { notFound } from "./lib/errors";
 import { errorHandler } from "./middleware/error-handler";
 import { sessionMiddleware } from "./middleware/session";
 import { authRoutes } from "./modules/auth/auth.routes";
+import { walletRoutes } from "./modules/wallet/wallet.routes";
 
 export type AppDeps = {
   db: Db;
@@ -37,6 +38,7 @@ export function createApp({ db, pool, config }: AppDeps): Express {
   // After /health, so health checks never touch the session store.
   api.use(sessionMiddleware(pool, config));
   api.use(authRoutes(db, config));
+  api.use("/wallet", walletRoutes(db));
   app.use("/api", api);
 
   // Anything that reached here matched no route.

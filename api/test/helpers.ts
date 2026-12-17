@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { PublicUser } from "@ajo/shared";
 import type { Express } from "express";
 import request from "supertest";
@@ -27,4 +28,9 @@ export async function registerUser(
     throw new Error(`registerUser failed: ${res.status} ${JSON.stringify(res.body)}`);
   }
   return res.body;
+}
+
+/** Tops up the agent's wallet. Pass a key to imitate a retry. */
+export function topUp(agent: Agent, amountKobo: number, key: string = randomUUID()) {
+  return agent.post("/api/wallet/topups").set("Idempotency-Key", key).send({ amountKobo });
 }
