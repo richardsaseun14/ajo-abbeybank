@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  json,
   jsonb,
   pgEnum,
   pgTable,
@@ -13,6 +14,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
 
 /**
@@ -218,4 +220,18 @@ export const contributions = pgTable(
   },
   // Composite primary key = one contribution per member per round.
   (t) => [primaryKey({ columns: [t.roundId, t.userId] })],
+);
+
+/**
+ * Logged-in sessions. The columns are dictated by connect-pg-simple, which
+ * reads and writes this table; our own code never queries it.
+ */
+export const session = pgTable(
+  "session",
+  {
+    sid: varchar("sid").primaryKey(),
+    sess: json("sess").notNull(),
+    expire: timestamp("expire", { precision: 6 }).notNull(),
+  },
+  (t) => [index("session_expire_idx").on(t.expire)],
 );

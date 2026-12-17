@@ -1,6 +1,8 @@
-import { loadConfig } from "../src/config";
+import type { AppDeps } from "../src/app";
+import { loadConfig, type Config } from "../src/config";
+import { createTestDb } from "./db";
 
-// Dependencies for createApp in tests. The database arrives in Task 2.
-export function testDeps() {
-  return { db: null as unknown, config: loadConfig() };
+/** Everything createApp needs, wired to the test database. */
+export function testDeps(config: Partial<Config> = {}): AppDeps {
+  return { ...createTestDb(), config: { ...loadConfig(), ...config } };
 }

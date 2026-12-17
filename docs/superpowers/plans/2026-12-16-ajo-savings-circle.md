@@ -233,7 +233,7 @@ it("keeps the same key from different users separate", ...)
   - `requireAuth` middleware: sets `req.userId: string` from `req.session.userId` or throws `unauthorized()`.
   - Routes: `POST /api/auth/register` (201, PublicUser), `POST /api/auth/login` (200, PublicUser), `POST /api/auth/logout` (204), `GET /api/auth/me` (200 PublicUser | 401), `PATCH /api/me` (200 PublicUser).
   - Test helpers: `makeAgent(app)` (supertest agent keeps cookies), `registerUser(agent, overrides?): Promise<PublicUser>` with unique defaults.
-  - Session: `express-session` with `connect-pg-simple` (`createTableIfMissing: true`), `trust proxy` = 1 in production, cookie settings from Global Constraints. Rate limit `/api/auth/login` and `/register`: 20 requests / 15 min per IP (disabled when `nodeEnv === "test"`).
+  - Session: `express-session` with `connect-pg-simple` (`session` table created by our migrations), `trust proxy` = 1 in production, cookie settings from Global Constraints. Rate limit `/api/auth/login` and `/register`: 20 requests / 15 min per IP (disabled when `nodeEnv === "test"`).
 
 - [ ] **Step 1: Write failing tests**
 
@@ -561,6 +561,7 @@ test("three users complete round 1 of a circle", ...)
   - `render.yaml`: web service for `api`, build `npm ci && npm run build -w shared -w api`, start runs migrations then server, env `DATABASE_URL` (Neon), `SESSION_SECRET`, `WEB_ORIGIN`, `NODE_ENV=production`.
   - README sections: what it is (ajo explained in two lines), live demo link + demo credentials + cold-start note (~50s), architecture diagram, key decisions (ledger, kobo, idempotency, sessions, same-origin proxy), run locally (`docker compose up --build`), run tests, API overview + Postman import, scope decisions and what I would do next.
 
+- [ ] **Step 0:** Check `trust proxy` against the real proxy chain (browser -> Vercel -> Render). With the current value of 1, `req.ip` may be a Vercel address shared by all visitors, which would make the login rate limit global. Confirm what `req.ip` resolves to and adjust.
 - [ ] **Step 1:** Create Neon database, deploy API on Render, run `npm run db:migrate && npm run db:seed` against Neon.
 - [ ] **Step 2:** Deploy web to Vercel with the rewrite. Verify in Safari and Chrome: log in as ada, session persists across reload, log out works. Expected: works in both.
 - [ ] **Step 3:** Write README. Fresh-clone check: `git clone` to a temp dir, `docker compose up --build`, follow README only. Expected: app runs with no extra steps.

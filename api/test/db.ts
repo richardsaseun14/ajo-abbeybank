@@ -15,7 +15,7 @@ export function createTestDb() {
 export async function resetDb(db: Db): Promise<void> {
   await db.execute(sql`
     TRUNCATE users, accounts, circles, circle_members, rounds, contributions,
-             ledger_transactions, ledger_entries, idempotency_keys
+             ledger_transactions, ledger_entries, idempotency_keys, session
     RESTART IDENTITY CASCADE
   `);
   await db.execute(
