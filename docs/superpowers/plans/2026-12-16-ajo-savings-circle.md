@@ -152,7 +152,7 @@ it("unknown /api route returns 404 NOT_FOUND", ...)
 - Produces:
   - `createDb(url: string): { db: Db; pool: pg.Pool }`; `type Db = NodePgDatabase<typeof schema>`; `type DbTx` = the transaction type; `withTransaction<T>(db: Db, fn: (tx: DbTx) => Promise<T>): Promise<T>`.
   - Tables exactly as spec section 8, with these specifics: uuid primary keys (`gen_random_uuid()`), `timestamptz` defaults `now()`; enums `account_kind(wallet, circle_pot, system)`, `circle_status(forming, active, completed, cancelled)`, `member_role(organizer, member)`, `member_status(invited, accepted, declined, left)`, `round_status(open, funded, paid_out)`, `ledger_type(topup, contribution, payout)`, `frequency(weekly, monthly)`.
-  - Constraints: `accounts` CHECK `(kind = 'system' OR balance_kobo >= 0)`; unique `(circle_id, user_id)` on members; unique `(circle_id, number)` on rounds; unique `(round_id, user_id)` on contributions; unique `(created_by, idempotency_key)` on `ledger_transactions`; unique `(circle_id, payout_position)` on members where position not null; `ledger_transactions` also stores `response_json jsonb` for idempotent replay.
+  - Constraints: `accounts` CHECK `(kind = 'system' OR balance_kobo >= 0)`; unique `(circle_id, user_id)` on members; unique `(circle_id, number)` on rounds; unique `(round_id, user_id)` on contributions; unique `(created_by, idempotency_key)` on `ledger_transactions`; unique `(circle_id, payout_position)` on members where position not null; `idempotency_keys` (user_id, key, operation, response_json, created_at; primary key `(user_id, key)`) stores responses for idempotent replay (added in Task 3).
   - Migration inserts the single system account with fixed id `00000000-0000-0000-0000-000000000001`, exported as `SYSTEM_ACCOUNT_ID`.
   - `api/test/setup.ts` (vitest `globalSetup`): runs migrations on `TEST_DATABASE_URL`. Exported `resetDb(db)`: truncates all tables except the system account row and resets its balance to 0. Tests run with `fileParallelism: false`.
 
@@ -177,8 +177,8 @@ it("rejects a second contribution for the same round and user", ...)
 ### Task 3: Ledger core
 
 **Files:**
-- Create: `api/src/modules/ledger/accounts.repository.ts`, `api/src/modules/ledger/ledger.service.ts`
-- Test: `api/test/ledger.test.ts`
+- Create: `api/src/modules/ledger/accounts.repository.ts`, `api/src/modules/ledger/ledger.service.ts`, `api/src/modules/ledger/idempotency.service.ts`
+- Test: `api/test/ledger.test.ts`, `api/test/idempotency.test.ts`
 
 **Interfaces:**
 - Consumes: `Db`, `DbTx`, `withTransaction`, `SYSTEM_ACCOUNT_ID`, `AppError` helpers.
@@ -188,10 +188,10 @@ it("rejects a second contribution for the same round and user", ...)
   - `getWalletAccountId(tx: DbTx, userId: string): Promise<string>`
   - `getCirclePotAccountId(tx: DbTx, circleId: string): Promise<string>`
   - `getBalance(tx: DbTx | Db, accountId: string): Promise<number>`
-  - `findReplay(tx: DbTx, userId: string, idempotencyKey: string): Promise<unknown | null>` returns stored `response_json`.
-  - `postTransaction(tx: DbTx, input: { type: "topup"|"contribution"|"payout"; idempotencyKey: string; createdBy: string; circleId?: string; roundId?: string; entries: ReadonlyArray<{ accountId: string; amountKobo: number }>; response: unknown }): Promise<{ transactionId: string }>`
+  - `runIdempotent<T>(db: Db, request: { userId: string; key: string; operation: string }, work: (tx: DbTx) => Promise<T>): Promise<T>` opens the transaction, claims the key first, then runs `work`; a repeat returns the saved response; same key with a different `operation` -> 422 `IDEMPOTENCY_KEY_REUSED`. `T` must be plain JSON.
+  - `postTransaction(tx: DbTx, input: { type: "topup"|"contribution"|"payout"; idempotencyKey: string; createdBy: string; circleId?: string; roundId?: string; entries: ReadonlyArray<{ accountId: string; amountKobo: number }> }): Promise<{ transactionId: string }>`
 
-  `postTransaction` rules, in order: at least 2 entries; every amount a non-zero integer; amounts sum to 0 (else throw plain `Error` - programmer bug, 500); lock all distinct account ids with `SELECT ... FOR UPDATE` ordered by id; compute new balances; any non-system account going below 0 -> `unprocessable("INSUFFICIENT_FUNDS", "Insufficient wallet balance")`; insert transaction (with `response_json`), entries, update balances. Caller is responsible for checking `findReplay` first, inside the same transaction.
+  `postTransaction` rules, in order: at least 2 entries; every amount a non-zero integer; amounts sum to 0 (else throw plain `Error` - programmer bug, 500); lock all distinct account ids with `SELECT ... FOR UPDATE` ordered by id; compute new balances; any non-system account going below 0 -> `unprocessable("INSUFFICIENT_FUNDS", "Insufficient wallet balance")`; insert transaction, entries, update balances. Callers run it inside `runIdempotent`.
 
 - [ ] **Step 1: Write failing tests**
 
@@ -202,8 +202,9 @@ it("throws when entries do not sum to zero", ...)
 it("throws when an amount is not an integer", ...)          // 100.5
 it("throws INSUFFICIENT_FUNDS and writes nothing when a wallet would go negative", ...)
   // count of ledger_transactions unchanged, balances unchanged
-it("findReplay returns the stored response for a repeated key from the same user", ...)
-it("findReplay returns null for the same key from a different user", ...)
+it("runs the work once and replays the saved response for a repeated key", ...)
+it("runs the work once when the same request arrives twice at the same moment", ...)
+it("keeps the same key from different users separate", ...)
 ```
 
 - [ ] **Step 2:** Run `npm test -w api -- ledger`. Expected: FAIL.
@@ -211,7 +212,7 @@ it("findReplay returns null for the same key from a different user", ...)
 - [ ] **Step 4:** Run `npm test -w api`. Expected: PASS.
 - [ ] **Step 5:** Commit: `feat(api): add double-entry ledger core`.
 
-**Walkthrough:** double-entry bookkeeping (every debit has a credit, so money is never created or lost); cached balance vs sum of entries; row locks and why locking in id order prevents deadlocks; why the replay check happens inside the transaction.
+**Walkthrough:** double-entry bookkeeping (every debit has a credit, so money is never created or lost); cached balance vs sum of entries; row locks and why locking in id order prevents deadlocks; why the key is claimed before the work, inside the transaction.
 
 ---
 
@@ -265,7 +266,7 @@ it("/me without a session returns 401 UNAUTHORIZED", ...)
 - Test: `api/test/wallet.test.ts`
 
 **Interfaces:**
-- Consumes: `postTransaction`, `findReplay`, `getWalletAccountId`, `getBalance`, `requireAuth`.
+- Consumes: `postTransaction`, `runIdempotent`, `getWalletAccountId`, `getBalance`, `requireAuth`.
 - Produces:
   - `topupSchema = { amountKobo: int, 100 (NGN 1) .. 100_000_000 }`. Constants in `shared/src/money.ts`: `MIN_TOPUP_KOBO = 100`, `MAX_TOPUP_KOBO = 100_000_000`, `MIN_CONTRIBUTION_KOBO = 100_000`, `MAX_CONTRIBUTION_KOBO = 100_000_000`, `MIN_MEMBERS = 2`, `MAX_MEMBERS = 12`.
   - `readIdempotencyKey(req): string` (UUID from `Idempotency-Key` header or throws 400 `IDEMPOTENCY_KEY_REQUIRED`).
@@ -375,11 +376,11 @@ it("cancel by organizer sets status cancelled; actions afterwards return 409 CIR
 - Test: `api/test/rounds.test.ts`
 
 **Interfaces:**
-- Consumes: `postTransaction`, `findReplay`, `getWalletAccountId`, `getCirclePotAccountId`, `readIdempotencyKey`, `getCircleDetail`.
+- Consumes: `postTransaction`, `runIdempotent`, `getWalletAccountId`, `getCirclePotAccountId`, `readIdempotencyKey`, `getCircleDetail`.
 - Produces:
   - `startCircle(db, actorId, circleId): Promise<CircleDetailDto>` - organizer only; `forming` only; accepted count must equal `memberCount` and positions 1..N complete, else 409 `CIRCLE_NOT_READY`; sets `active`, `started_at`; creates round 1 `open` with recipient = position 1.
-  - `contribute(db, actorId, circleId, key): Promise<CircleDetailDto>` - inside one transaction: replay check; lock circle row (`FOR UPDATE`); circle must be `active` (409 `CIRCLE_NOT_ACTIVE`); actor must be accepted member (404 otherwise); current round must be `open` (409 `ROUND_NOT_OPEN`); actor must not have contributed (409 `ALREADY_CONTRIBUTED`); `postTransaction` wallet `-amount`, pot `+amount`; insert contribution; if contributions == N set round `funded`.
-  - `releasePayout(db, actorId, circleId, key): Promise<CircleDetailDto>` - organizer only; replay check; lock circle row; round must be `funded` (409 `ROUND_NOT_FUNDED`); `postTransaction` pot `-N*amount`, recipient wallet `+N*amount`; round `paid_out`; if number < N open next round with recipient at next position, else circle `completed`.
+  - `contribute(db, actorId, circleId, key): Promise<CircleDetailDto>` - inside `runIdempotent`: lock circle row (`FOR UPDATE`); circle must be `active` (409 `CIRCLE_NOT_ACTIVE`); actor must be accepted member (404 otherwise); current round must be `open` (409 `ROUND_NOT_OPEN`); actor must not have contributed (409 `ALREADY_CONTRIBUTED`); `postTransaction` wallet `-amount`, pot `+amount`; insert contribution; if contributions == N set round `funded`.
+  - `releasePayout(db, actorId, circleId, key): Promise<CircleDetailDto>` - organizer only; inside `runIdempotent`: lock circle row; round must be `funded` (409 `ROUND_NOT_FUNDED`); `postTransaction` pot `-N*amount`, recipient wallet `+N*amount`; round `paid_out`; if number < N open next round with recipient at next position, else circle `completed`.
   - Routes: `POST /api/circles/:id/start`, `POST /api/circles/:id/rounds/current/contributions` (201), `POST /api/circles/:id/rounds/current/payout` (200).
   - Locking the circle row first serializes all money operations within one circle; this is what makes the "last two contributions at once" case safe.
 

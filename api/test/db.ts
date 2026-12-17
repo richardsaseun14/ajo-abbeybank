@@ -15,10 +15,26 @@ export function createTestDb() {
 export async function resetDb(db: Db): Promise<void> {
   await db.execute(sql`
     TRUNCATE users, accounts, circles, circle_members, rounds, contributions,
-             ledger_transactions, ledger_entries
+             ledger_transactions, ledger_entries, idempotency_keys
     RESTART IDENTITY CASCADE
   `);
   await db.execute(
     sql`INSERT INTO accounts (id, kind, balance_kobo) VALUES (${SYSTEM_ACCOUNT_ID}, 'system', 0)`,
   );
+}
+
+/**
+ * Resolves once some query in this database is stuck waiting for a lock.
+ * Lets concurrency tests guarantee that two transactions really overlap,
+ * instead of hoping the timing works out.
+ */
+export async function waitForBlockedQuery(db: Db): Promise<void> {
+  for (;;) {
+    const { rows } = await db.execute(sql`
+      SELECT 1 FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'
+    `);
+    if (rows.length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
 }

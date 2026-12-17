@@ -152,8 +152,6 @@ export const ledgerTransactions = pgTable(
       .references(() => users.id),
     circleId: uuid("circle_id").references(() => circles.id),
     roundId: uuid("round_id").references(() => rounds.id),
-    // The API response first returned for this key, replayed on retries.
-    responseJson: jsonb("response_json").notNull(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -181,6 +179,26 @@ export const ledgerEntries = pgTable(
     index("ledger_entries_account_idx").on(t.accountId, t.createdAt),
     index("ledger_entries_transaction_idx").on(t.transactionId),
   ],
+);
+
+/**
+ * Remembers the result of each money request, so a retry gets the same answer
+ * instead of moving money again. Kept apart from the ledger because the
+ * response is filled in after the work is done, and ledger rows never change.
+ */
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    key: text("key").notNull(),
+    // What the key was used for, so it cannot be reused for something else.
+    operation: text("operation").notNull(),
+    responseJson: jsonb("response_json"),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] })],
 );
 
 export const contributions = pgTable(

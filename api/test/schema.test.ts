@@ -7,27 +7,14 @@ import {
   ledgerTransactions,
   rounds,
   SYSTEM_ACCOUNT_ID,
-  users,
 } from "../src/db/schema";
 import { createTestDb, resetDb } from "./db";
+import { insertUser } from "./fixtures";
 
 const { db, pool } = createTestDb();
 
 beforeEach(() => resetDb(db));
 afterAll(() => pool.end());
-
-async function insertUser(name: string) {
-  const [user] = await db
-    .insert(users)
-    .values({
-      email: `${name}@test.ng`,
-      username: name,
-      displayName: name,
-      passwordHash: "not-a-real-hash",
-    })
-    .returning();
-  return user!;
-}
 
 /** Postgres error code for the failed constraint, e.g. 23514 = check, 23505 = unique. */
 async function pgErrorCode(promise: Promise<unknown>): Promise<string | undefined> {
@@ -48,7 +35,7 @@ describe("database schema", () => {
   });
 
   it("rejects a negative balance on a wallet account", async () => {
-    const user = await insertUser("ada");
+    const user = await insertUser(db, "ada");
 
     const code = await pgErrorCode(
       db.insert(accounts).values({ kind: "wallet", userId: user.id, balanceKobo: -1 }),
@@ -74,12 +61,11 @@ describe("database schema", () => {
   });
 
   it("rejects duplicate idempotency key for the same user", async () => {
-    const user = await insertUser("ada");
+    const user = await insertUser(db, "ada");
     const tx = {
       type: "topup" as const,
       idempotencyKey: "11111111-1111-4111-8111-111111111111",
       createdBy: user.id,
-      responseJson: {},
     };
     await db.insert(ledgerTransactions).values(tx);
 
@@ -89,13 +75,13 @@ describe("database schema", () => {
   });
 
   it("allows the same idempotency key for different users", async () => {
-    const ada = await insertUser("ada");
-    const tunde = await insertUser("tunde");
+    const ada = await insertUser(db, "ada");
+    const tunde = await insertUser(db, "tunde");
     const key = "11111111-1111-4111-8111-111111111111";
 
     await db.insert(ledgerTransactions).values([
-      { type: "topup", idempotencyKey: key, createdBy: ada.id, responseJson: {} },
-      { type: "topup", idempotencyKey: key, createdBy: tunde.id, responseJson: {} },
+      { type: "topup", idempotencyKey: key, createdBy: ada.id },
+      { type: "topup", idempotencyKey: key, createdBy: tunde.id },
     ]);
 
     const rows = await db.select().from(ledgerTransactions);
@@ -103,7 +89,7 @@ describe("database schema", () => {
   });
 
   it("rejects a second contribution for the same round and user", async () => {
-    const ada = await insertUser("ada");
+    const ada = await insertUser(db, "ada");
     const [circle] = await db
       .insert(circles)
       .values({
@@ -121,8 +107,8 @@ describe("database schema", () => {
     const [t1, t2] = await db
       .insert(ledgerTransactions)
       .values([
-        { type: "contribution", idempotencyKey: "k1", createdBy: ada.id, responseJson: {} },
-        { type: "contribution", idempotencyKey: "k2", createdBy: ada.id, responseJson: {} },
+        { type: "contribution", idempotencyKey: "k1", createdBy: ada.id },
+        { type: "contribution", idempotencyKey: "k2", createdBy: ada.id },
       ])
       .returning();
     await db
@@ -139,7 +125,7 @@ describe("database schema", () => {
   });
 
   it("rejects a circle with too few members or too small a contribution", async () => {
-    const ada = await insertUser("ada");
+    const ada = await insertUser(db, "ada");
     const base = { name: "Bad", organizerId: ada.id, frequency: "weekly" as const };
 
     expect(
