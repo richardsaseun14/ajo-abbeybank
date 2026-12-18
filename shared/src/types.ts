@@ -8,6 +8,9 @@ export type PublicUser = {
   displayName: string;
 };
 
+/** Another user, as shown in search results. No email: that stays private. */
+export type PublicUserSummary = Pick<PublicUser, "id" | "username" | "displayName">;
+
 export type WalletDto = { balanceKobo: number };
 
 /** One line of a wallet's history, seen from that wallet. */

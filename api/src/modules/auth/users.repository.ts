@@ -1,5 +1,5 @@
-import type { PublicUser } from "@ajo/shared";
-import { eq } from "drizzle-orm";
+import type { PublicUser, PublicUserSummary } from "@ajo/shared";
+import { and, asc, eq, like, ne, or } from "drizzle-orm";
 import type { Db, DbTx } from "../../db/client";
 import { users } from "../../db/schema";
 
@@ -47,4 +47,37 @@ export async function updateDisplayName(
     .where(eq(users.id, id))
     .returning(publicColumns);
   return user;
+}
+
+const SEARCH_LIMIT = 10;
+
+/**
+ * LIKE treats % and _ as wildcards and \ as their escape character. Escaping
+ * them makes the search text match only itself.
+ */
+function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/**
+ * Finds people to invite. Matches the start of a username, or a whole email.
+ * Matching only part of an email would let anyone guess emails one letter at
+ * a time, so it is all or nothing. `q` must already be lower-case.
+ */
+export async function searchUsers(
+  db: Db,
+  q: string,
+  excludeUserId: string,
+): Promise<PublicUserSummary[]> {
+  return db
+    .select({ id: users.id, username: users.username, displayName: users.displayName })
+    .from(users)
+    .where(
+      and(
+        ne(users.id, excludeUserId),
+        or(like(users.username, `${escapeLike(q)}%`), eq(users.email, q)),
+      ),
+    )
+    .orderBy(asc(users.username))
+    .limit(SEARCH_LIMIT);
 }

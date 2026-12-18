@@ -194,7 +194,7 @@ Wallet / account
 
 Users
 
-- `GET /users/search?q=` - find users to invite (username/email prefix, max 10, excludes self)
+- `GET /users/search?q=` - find users to invite (username prefix or exact email, max 10, excludes self, never returns emails)
 
 Circles
 

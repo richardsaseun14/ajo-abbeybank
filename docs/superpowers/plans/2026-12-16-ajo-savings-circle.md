@@ -302,7 +302,7 @@ it("wallet routes require a session", ...)
 - Test: `api/test/users.test.ts`
 
 **Interfaces:**
-- Produces: `searchUsers(db, q: string, excludeUserId: string): Promise<PublicUserSummary[]>` where `PublicUserSummary = { id; username; displayName }` (no email in results). Route `GET /api/users/search?q=` - case-insensitive prefix match on username or email, `q` 2-50 chars else 400, max 10 results, excludes caller.
+- Produces: `searchUsers(db, q: string, excludeUserId: string): Promise<PublicUserSummary[]>` where `PublicUserSummary = { id; username; displayName }` (no email in results). Route `GET /api/users/search?q=` - case-insensitive prefix match on username, or exact match on the whole email (prefix matching on email would let anyone guess emails letter by letter), `q` 2-50 chars else 400, max 10 results, excludes caller.
 
 - [ ] **Step 1: Write failing tests**
 
