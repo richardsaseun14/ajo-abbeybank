@@ -8,6 +8,7 @@ import { notFound } from "./lib/errors";
 import { errorHandler } from "./middleware/error-handler";
 import { sessionMiddleware } from "./middleware/session";
 import { authRoutes } from "./modules/auth/auth.routes";
+import { circlesRoutes } from "./modules/circles/circles.routes";
 import { usersRoutes } from "./modules/users/users.routes";
 import { walletRoutes } from "./modules/wallet/wallet.routes";
 
@@ -41,6 +42,7 @@ export function createApp({ db, pool, config }: AppDeps): Express {
   api.use(authRoutes(db, config));
   api.use("/users", usersRoutes(db));
   api.use("/wallet", walletRoutes(db));
+  api.use("/circles", circlesRoutes(db));
   app.use("/api", api);
 
   // Anything that reached here matched no route.

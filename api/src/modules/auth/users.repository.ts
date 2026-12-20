@@ -24,6 +24,18 @@ export async function findUserById(db: Db, id: string): Promise<PublicUser | und
   return user;
 }
 
+/** Exact match only. Usernames cannot contain "@", so the two never overlap. */
+export async function findUserIdByUsernameOrEmail(
+  db: Db | DbTx,
+  usernameOrEmail: string,
+): Promise<string | undefined> {
+  const [user] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(or(eq(users.username, usernameOrEmail), eq(users.email, usernameOrEmail)));
+  return user?.id;
+}
+
 /** For login only: the one query that reads the password hash. */
 export async function findUserWithHashByEmail(
   db: Db,

@@ -337,7 +337,7 @@ it("treats % and _ in q literally", ...)   // q "a_" does not match "ab"
     - `CircleDetailDto = CircleSummaryDto & { organizerId; startedAt: string|null; potKobo: number; members: MemberDto[]; rounds: RoundDto[] }`
     - `MemberDto = { userId; username; displayName; role; status; payoutPosition: number|null; contributedThisRound: boolean }`
     - `RoundDto = { number; recipientUserId; status; openedAt; paidOutAt: string|null; contributedUserIds: string[]; expectedDueDate: string }` (due date = startedAt + (number-1) weeks/months)
-  - Service functions (all take `db`, `actorId`, ...): `createCircle`, `listMyCircles` (returns `{ circles: CircleSummaryDto[]; invites: CircleSummaryDto[] }`), `getCircleDetail`, `inviteMember`, `respondToInvite(accept: boolean)`, `leaveCircle`, `setPayoutOrder`, `cancelCircle`. All return `CircleDetailDto` except list.
+  - Service functions (all take `db`, `actorId`, ...): `createCircle`, `listMyCircles` (returns `{ circles: CircleSummaryDto[]; invites: CircleSummaryDto[] }`), `getCircleDetail`, `inviteMember`, `acceptInvite`, `declineInvite`, `leaveCircle`, `setPayoutOrder`, `cancelCircle`. All return `CircleDetailDto` except list, and decline/leave, which return nothing (204) because the caller can no longer see the circle. Round fields (`currentRound`, `rounds`, `contributedThisRound`) are placeholders until Task 8 fills them in, including `expectedDueDate`.
   - Rules: creator becomes organizer, `accepted`, position 1; pot account created with circle. Invite: organizer only (403), `forming` only (409 `CIRCLE_NOT_FORMING`), target not found 404, already invited/accepted 409 `ALREADY_MEMBER`, declined/left -> re-invite resets to `invited`, invites + accepted must not exceed `memberCount` (409 `CIRCLE_FULL`). Accept assigns next free payout position; decline/leave clears position and compacts positions (1..k) preserving order. Organizer cannot leave (403). `setPayoutOrder`: `userIds` must be exactly the accepted member set, no duplicates (else 422 `INVALID_PAYOUT_ORDER`); writes positions 1..k in one transaction. Cancel: organizer, forming only.
   - Routes as spec section 9. Detail visible to accepted and invited members; others 404.
 
@@ -383,6 +383,8 @@ it("cancel by organizer sets status cancelled; actions afterwards return 409 CIR
   - `releasePayout(db, actorId, circleId, key): Promise<CircleDetailDto>` - organizer only; inside `runIdempotent`: lock circle row; round must be `funded` (409 `ROUND_NOT_FUNDED`); `postTransaction` pot `-N*amount`, recipient wallet `+N*amount`; round `paid_out`; if number < N open next round with recipient at next position, else circle `completed`.
   - Routes: `POST /api/circles/:id/start`, `POST /api/circles/:id/rounds/current/contributions` (201), `POST /api/circles/:id/rounds/current/payout` (200).
   - Locking the circle row first serializes all money operations within one circle; this is what makes the "last two contributions at once" case safe.
+
+- Carried over from Task 7: replace the placeholder round fields in `circles.service.ts` (`currentRound`, `rounds`, `contributedThisRound`) with real data, and compute `expectedDueDate` (month-end safe). Every change must take the circle lock first (`lockCircle`).
 
 - [ ] **Step 1: Write failing tests**
 

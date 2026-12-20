@@ -24,17 +24,17 @@ export async function resetDb(db: Db): Promise<void> {
 }
 
 /**
- * Resolves once some query in this database is stuck waiting for a lock.
+ * Resolves once `count` queries in this database are stuck waiting for a lock.
  * Lets concurrency tests guarantee that two transactions really overlap,
  * instead of hoping the timing works out.
  */
-export async function waitForBlockedQuery(db: Db): Promise<void> {
+export async function waitForBlockedQuery(db: Db, count = 1): Promise<void> {
   for (;;) {
     const { rows } = await db.execute(sql`
       SELECT 1 FROM pg_stat_activity
       WHERE datname = current_database() AND wait_event_type = 'Lock'
     `);
-    if (rows.length > 0) return;
+    if (rows.length >= count) return;
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 }
