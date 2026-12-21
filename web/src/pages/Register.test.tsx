@@ -21,8 +21,11 @@ describe("RegisterPage", () => {
   });
 
   it("puts 'email taken' from the API under the email field", async () => {
-    mockApi(409, {
-      error: { code: "EMAIL_TAKEN", message: "An account with this email already exists" },
+    mockApi({
+      "POST /auth/register": [
+        409,
+        { error: { code: "EMAIL_TAKEN", message: "An account with this email already exists" } },
+      ],
     });
     renderPage(<RegisterPage />, "/register");
     const user = userEvent.setup();

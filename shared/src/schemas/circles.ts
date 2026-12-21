@@ -1,18 +1,17 @@
 import { z } from "zod";
 import { MAX_CONTRIBUTION_KOBO, MAX_MEMBERS, MIN_CONTRIBUTION_KOBO, MIN_MEMBERS } from "../money";
 
+const nameRule = "Use between 3 and 60 characters";
+const membersRule = "Between 2 and 12 members, including you";
+
 export const createCircleSchema = z.object({
-  name: z.string().trim().min(3, "Use at least 3 characters").max(60),
+  name: z.string().trim().min(3, nameRule).max(60, nameRule),
   contributionKobo: z
     .number()
     .int()
-    .min(MIN_CONTRIBUTION_KOBO, "The smallest contribution is NGN 1,000")
-    .max(MAX_CONTRIBUTION_KOBO, "The largest contribution is NGN 1,000,000"),
-  memberCount: z
-    .number()
-    .int()
-    .min(MIN_MEMBERS, "A circle needs at least 2 members")
-    .max(MAX_MEMBERS, "A circle can have at most 12 members"),
+    .min(MIN_CONTRIBUTION_KOBO, "Minimum contribution is ₦1,000.00")
+    .max(MAX_CONTRIBUTION_KOBO, "Maximum contribution is ₦1,000,000.00"),
+  memberCount: z.number().int().min(MIN_MEMBERS, membersRule).max(MAX_MEMBERS, membersRule),
   frequency: z.enum(["weekly", "monthly"]),
 });
 

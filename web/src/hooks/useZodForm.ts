@@ -35,7 +35,7 @@ export function useZodForm<T extends Record<string, string>, Parsed>(
   const field = (name: keyof T) => ({
     name: String(name),
     value: values[name],
-    onChange: (event: ChangeEvent<HTMLInputElement>) => {
+    onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
       const next = { ...values, [name]: event.target.value };
       setValues(next);
       // Once a field shows an error, clear it as soon as the input is fixed.
@@ -66,5 +66,11 @@ export function useZodForm<T extends Record<string, string>, Parsed>(
   const setFieldError = (name: keyof T, message: string) =>
     setErrors((current) => ({ ...current, [name]: message }));
 
-  return { values, errors, field, handleSubmit, showApiFieldErrors, setFieldError };
+  /** Sets a value directly, e.g. from a quick-pick button. */
+  const setValue = (name: keyof T, value: string) => {
+    setValues((current) => ({ ...current, [name]: value }));
+    setErrors((current) => ({ ...current, [name]: undefined }));
+  };
+
+  return { values, errors, field, handleSubmit, showApiFieldErrors, setFieldError, setValue };
 }

@@ -5,8 +5,8 @@ export const topupSchema = z.object({
   amountKobo: z
     .number()
     .int()
-    .min(MIN_TOPUP_KOBO, "The smallest top-up is NGN 100")
-    .max(MAX_TOPUP_KOBO, "The largest top-up is NGN 1,000,000"),
+    .min(MIN_TOPUP_KOBO, "The smallest top-up is ₦100.00")
+    .max(MAX_TOPUP_KOBO, "The largest top-up is ₦1,000,000.00"),
 });
 
 export type TopupInput = z.infer<typeof topupSchema>;

@@ -15,7 +15,7 @@ async function fillAndSubmit(email: string, password: string) {
 
 describe("LoginPage", () => {
   it("shows field errors from the shared schema without calling the API", async () => {
-    const fetchMock = mockApi(200, {});
+    const fetchMock = mockApi({});
     renderPage(<LoginPage />, "/login");
 
     await fillAndSubmit("not-an-email", "");
@@ -27,7 +27,12 @@ describe("LoginPage", () => {
   });
 
   it("shows 'Invalid email or password' when the API says 401", async () => {
-    mockApi(401, { error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password" } });
+    mockApi({
+      "POST /auth/login": [
+        401,
+        { error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password" } },
+      ],
+    });
     renderPage(<LoginPage />, "/login");
 
     await fillAndSubmit("ada@test.ng", "wrong-password");
@@ -37,11 +42,11 @@ describe("LoginPage", () => {
   });
 
   it("goes to the dashboard after logging in", async () => {
-    const fetchMock = mockApi(200, {
-      id: "1",
-      email: "ada@test.ng",
-      username: "ada",
-      displayName: "Ada",
+    const fetchMock = mockApi({
+      "POST /auth/login": [
+        200,
+        { id: "1", email: "ada@test.ng", username: "ada", displayName: "Ada" },
+      ],
     });
     renderPage(<LoginPage />, "/login");
 
