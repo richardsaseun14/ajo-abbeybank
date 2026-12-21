@@ -251,7 +251,10 @@ history), Profile.
 
 - Server state via React Query; forms validated with the shared zod schemas.
 - One small design system (colors, type scale, spacing) applied everywhere; NGN formatting helper.
-- Builder's call: the visual direction, within "calm, trustworthy, financial".
+- Visual design: supplied by the user (2026-12-21) and followed: imperial blue #0A2463 on light
+  grey, Zalando Sans, shadcn/ui on Tailwind. Agreed cuts to keep the project short: no profile
+  photo (initials avatar), payout order reordered with arrows not drag, no skeleton loaders, no
+  mobile tab bar. Start, Release payout and Cancel each ask for confirmation.
 
 ## 13. Testing
 

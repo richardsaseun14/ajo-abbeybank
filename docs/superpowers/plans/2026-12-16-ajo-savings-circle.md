@@ -6,7 +6,7 @@
 
 **Architecture:** npm-workspaces monorepo. `api/` is an Express + TypeScript app layered routes -> services -> repositories over PostgreSQL (Drizzle). `web/` is a React (Vite) SPA using React Query, talking to the API same-origin through a `/api` proxy (Vite locally, Vercel rewrite in production). `shared/` holds zod schemas and money helpers used by both.
 
-**Tech Stack:** Node 24, TypeScript (strict), Express 5, Drizzle ORM + drizzle-kit, PostgreSQL 16, express-session + connect-pg-simple, argon2, zod, helmet, express-rate-limit, Vitest + Supertest, React 19, Vite, React Router, TanStack Query, Tailwind CSS 4, @dnd-kit/sortable, Playwright, Docker Compose.
+**Tech Stack:** Node 24, TypeScript (strict), Express 5, Drizzle ORM + drizzle-kit, PostgreSQL 16, express-session + connect-pg-simple, argon2, zod, helmet, express-rate-limit, Vitest + Supertest, React 19, Vite, React Router, TanStack Query, Tailwind CSS 4, shadcn/ui, Playwright, Docker Compose.
 
 **Spec:** `docs/superpowers/specs/2026-12-16-ajo-savings-circle-design.md`
 
@@ -415,6 +415,30 @@ it("ledger invariant: sum of all entries is 0 and each balance equals its entry 
 
 ---
 
+### Task 8b: API additions the design needs
+
+The user supplied a full frontend design (see "Design source" under Task 9). These read-only additions give each screen its data straight from the API.
+
+**Files:**
+- Modify: `shared/src/money.ts`, `shared/src/schemas/auth.ts`, `shared/src/types.ts`, `api/src/modules/wallet/wallet.service.ts`, `api/src/modules/circles/circles.repository.ts`, `api/src/modules/circles/circles.service.ts`
+- Test: `api/test/wallet.test.ts`, `api/test/circles-forming.test.ts`, `api/test/rounds.test.ts`, `api/test/auth.test.ts`
+
+**Interfaces:**
+- Limits follow the design: `MIN_TOPUP_KOBO = 10_000` (NGN 100); `displayName` 2-60 characters on register and profile.
+- `WalletDto` gains `paidIntoCirclesKobo`, `contributionCount`, `receivedFromCirclesKobo`, `payoutCount` (wallet summary cards).
+- `WalletTxDto` gains `balanceAfterKobo`: the wallet balance right after that transaction (running sum in Postgres, ordered by created_at, id).
+- `CircleSummaryDto` gains `organizerName`, `invitedByName: string | null`, `myPayoutPosition: number | null`, `currentRoundStatus: "open" | "funded" | null`, `iPaidThisRound: boolean` (dashboard "Due now", "Your next payout", invite card).
+
+- [ ] **Step 1:** Write failing tests for each addition (limits at their edges, totals and counts after a full circle, running balance across pages, summary fields for organizer, member and invitee).
+- [ ] **Step 2:** Run them. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Run `npm test -w api -- --coverage`. Expected: PASS, coverage >= 80%.
+- [ ] **Step 5:** Commit: `feat(api): add wallet totals, running balance, and circle summary fields`.
+
+**Walkthrough:** window functions (running balance); deriving data in SQL versus in the browser; why limits live in one shared place.
+
+---
+
 ### Task 9: Web foundation, design system, and auth pages
 
 **Files:**
@@ -432,7 +456,8 @@ it("ledger invariant: sum of all entries is 0 and each balance equals its entry 
   - `useMe()` React Query hook on `["me"]`; 401 -> `null`.
   - `<RequireAuth>` redirects to `/login` when `useMe()` is null.
   - UI kit: `Button` (primary/secondary/danger, loading state), `Input` (label + error), `Card`, `Money` (renders `formatNaira`), `Badge` (status colors), `EmptyState`. All colors/spacing from `tokens.css` CSS variables consumed via Tailwind theme.
-  - Visual direction: calm, trustworthy, financial - one brand color (deep green), neutral grays, one sans typeface (Inter), generous whitespace, light theme only.
+  - Design source: the user's design file (25 boards, kept outside the repo). Tokens map to shadcn/ui CSS variables on Tailwind 4: primary #0A2463, destructive #D11F28, background #F5F5F5, card #FFFFFF, border #E2E2E2, input #D2D2D2, muted text #5F6368, radius 10px (cards 12px). Zalando Sans, with Zalando Sans Expanded for page titles, the wordmark and balances. Money uses tabular figures and a +/- sign, never colour alone. Light theme only.
+  - UI kit uses shadcn/ui components (Button, Input, Card, Badge, Dialog, DropdownMenu, Select) restyled by the tokens, plus `Money`, `StatusBadge`, `ConfirmDialog`.
 
 - [ ] **Step 1: Write failing tests**
 
@@ -472,11 +497,14 @@ it("shows 'Invalid email or password' on 401", ...)
   - Wallet: top-up form (naira input via `parseNairaToKobo`), transaction list with signed amounts, type labels ("Top-up", "Contribution - <circle> round n", "Payout - <circle> round n"), Load more.
   - NewCircle: form on `createCircleSchema`, shows pot size preview (`memberCount x amount`).
   - CircleDetail by status:
-    - forming: members with status badges, InviteForm with user search (organizer), PayoutOrderList draggable via @dnd-kit with Save order (organizer), Start (enabled when full), Cancel; invitee sees Accept/Decline; member sees Leave.
+    - forming: members with status badges, InviteForm with user search (organizer), PayoutOrderList with arrows and Save order (organizer), Start (enabled when full), Cancel; invitee sees Accept/Decline; member sees Leave.
     - active: RoundProgress (round n of N, recipient, x of N paid, pot), member list with paid/unpaid per member, "Pay my share (₦x)" button for me if unpaid, "Release payout to <name>" for organizer when funded, round history with due dates.
     - completed/cancelled: read-only history.
   - Every money action: generate the idempotency key once per click attempt and reuse it on retry; disable the button while pending; on success invalidate `["circle", id]`, `["wallet"]`, `["walletTransactions"]`, `["circles"]`.
-  - `PayoutOrderList` props: `{ members: MemberDto[]; editable: boolean; onChange(userIds: string[]): void }`; also renders Move up / Move down buttons (keyboard accessible; also the agreed fallback if drag is cut).
+  - `PayoutOrderList` props: `{ members: MemberDto[]; editable: boolean; onChange(userIds: string[]): void }`; reorders with Move up / Move down buttons only (drag-to-reorder cut, agreed 2026-12-21; the design offers arrows too).
+  - Scope agreed with the user on 2026-12-21, to keep the project short:
+    - Keep: one CircleDetail page rendering by status and role (as the design boards show); one `ConfirmDialog` used for Start, Release payout and Cancel; Pay my share and Top up as modals; "Not enough in your wallet" with a Top up link; responsive layout that stacks on phones.
+    - Drop: profile photo (initials avatar instead), skeleton placeholders (plain loading text), form error summary banner (per-field errors only), drag-to-reorder, mobile bottom tab bar, completed circle per-member totals table.
 
 - [ ] **Step 1: Write failing tests**
 
