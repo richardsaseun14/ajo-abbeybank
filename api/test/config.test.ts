@@ -18,7 +18,20 @@ describe("loadConfig", () => {
       databaseUrl: base.DATABASE_URL,
       sessionSecret: base.SESSION_SECRET,
       webOrigin: base.WEB_ORIGIN,
+      cookieSecure: false,
     });
+  });
+
+  it("makes the session cookie HTTPS-only in production unless told otherwise", () => {
+    expect(loadConfig({ ...base, NODE_ENV: "production" }).cookieSecure).toBe(true);
+    // The docker compose demo runs production code over plain http://localhost.
+    expect(
+      loadConfig({ ...base, NODE_ENV: "production", COOKIE_SECURE: "false" }).cookieSecure,
+    ).toBe(false);
+  });
+
+  it("rejects a COOKIE_SECURE that is not true or false", () => {
+    expect(() => loadConfig({ ...base, COOKIE_SECURE: "yes" })).toThrow(/COOKIE_SECURE/);
   });
 
   it("uses TEST_DATABASE_URL when NODE_ENV is test", () => {

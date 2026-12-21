@@ -6,6 +6,8 @@ export type Config = {
   databaseUrl: string;
   sessionSecret: string;
   webOrigin: string;
+  /** Send the session cookie over HTTPS only. */
+  cookieSecure: boolean;
 };
 
 const envSchema = z.object({
@@ -15,6 +17,9 @@ const envSchema = z.object({
   TEST_DATABASE_URL: z.string().min(1).optional(),
   SESSION_SECRET: z.string().min(16),
   WEB_ORIGIN: z.string().url(),
+  // Defaults to on in production. Only the local docker demo, which serves
+  // production code over plain http://localhost, turns it off.
+  COOKIE_SECURE: z.enum(["true", "false"]).optional(),
 });
 
 /**
@@ -44,5 +49,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     databaseUrl,
     sessionSecret: e.SESSION_SECRET,
     webOrigin: e.WEB_ORIGIN,
+    cookieSecure: e.COOKIE_SECURE ? e.COOKIE_SECURE === "true" : e.NODE_ENV === "production",
   };
 }

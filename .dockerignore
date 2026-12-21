@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/coverage
+.git
+.env
+.env.*
+.superpowers
+.gstack
+playwright-report
+test-results

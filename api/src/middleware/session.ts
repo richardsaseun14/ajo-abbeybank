@@ -33,7 +33,7 @@ export function sessionMiddleware(pool: pg.Pool, config: Config): RequestHandler
     cookie: {
       httpOnly: true, // JavaScript in the page cannot read it
       sameSite: "lax", // other sites cannot send it along with their POSTs
-      secure: config.nodeEnv === "production", // HTTPS only
+      secure: config.cookieSecure, // HTTPS only (on in production)
       maxAge: SEVEN_DAYS_MS,
     },
   });

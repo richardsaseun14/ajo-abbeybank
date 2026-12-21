@@ -1,0 +1,1021 @@
+{
+  "info": {
+    "name": "Ajo savings circle API",
+    "description": "The Ajo API: sessions, a wallet on a double-entry ledger, and savings circles.\n\nStart the app with `docker compose up --build` (or `npm run dev`), then run this collection top to bottom against the demo data. Every demo account uses the password in `{{password}}`.\n\nMoney is in kobo (100 kobo = 1 naira). Errors look like `{ error: { code, message } }`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Every request that moves money must carry an Idempotency-Key, so a retry",
+          "// cannot charge twice. Add a fresh one unless the request sets its own,",
+          "// and remember it so the 'retry' request below can send the same key again.",
+          "const moneyPath = /\\/(wallet\\/topups|rounds\\/current\\/(contributions|payout))$/;",
+          "const path = '/' + pm.request.url.path.join('/');",
+          "if (pm.request.method === 'POST' && moneyPath.test(path) && !pm.request.headers.has('Idempotency-Key')) {",
+          "  const key = pm.variables.replaceIn('{{$guid}}');",
+          "  pm.collectionVariables.set('lastIdempotencyKey', key);",
+          "  pm.request.headers.upsert({ key: 'Idempotency-Key', value: key });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api"
+    },
+    {
+      "key": "password",
+      "value": "Password123!"
+    },
+    {
+      "key": "lastIdempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "officeAjoId",
+      "value": ""
+    },
+    {
+      "key": "newCircleId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "No session needed."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me before logging in (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Without a session cookie the API refuses."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.expect([401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in as Ada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Starts a session. Postman's cookie jar keeps the `ajo.sid` cookie for the requests that follow.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ada@demo.ng\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('returns the user', () => pm.expect(pm.response.json().email).to.eql('ada@demo.ng'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('is Ada', () => pm.expect(pm.response.json().username).to.eql('ada'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update display name",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            },
+            "description": "Only the display name can change. Username and email are fixed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Ada Okafor\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update display name with a bad value (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "me"
+              ]
+            },
+            "description": "Validation errors list each field's problem.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"A\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.expect([400]).to.include(pm.response.code));",
+                  "pm.test('names the field', () => pm.expect(pm.response.json().error.details.issues[0].path).to.eql(['displayName']));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Wallet",
+      "item": [
+        {
+          "name": "My wallet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wallet",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wallet"
+              ]
+            },
+            "description": "Balance plus totals paid into and received from circles."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Top up ₦5,000",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wallet/topups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wallet",
+                "topups"
+              ]
+            },
+            "description": "The collection adds a fresh Idempotency-Key and remembers it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountKobo\": 500000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "pm.collectionVariables.set('balanceAfterTopup', pm.response.json().balanceKobo);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry the same top-up (same key: no second charge)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{lastIdempotencyKey}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wallet/topups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wallet",
+                "topups"
+              ]
+            },
+            "description": "Sends the previous request's key again, as a client would after a timeout. The API replays the saved reply instead of charging again, so the balance does not move.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountKobo\": 500000\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "pm.test('balance unchanged', () => pm.expect(pm.response.json().balanceKobo).to.eql(Number(pm.collectionVariables.get('balanceAfterTopup'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Top up below the minimum (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/wallet/topups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wallet",
+                "topups"
+              ]
+            },
+            "description": "The smallest top-up is ₦100.00 (10,000 kobo).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amountKobo\": 9999\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transactions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/wallet/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "wallet",
+                "transactions"
+              ]
+            },
+            "description": "Newest first, 20 a page, each with the balance after it. Pass `?cursor=` from `nextCursor` for the next page."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Search people",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/search?q=ch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "ch"
+                }
+              ]
+            },
+            "description": "Username prefix or exact email. Never returns emails, and never yourself."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('finds Chioma', () => pm.expect(pm.response.json().map(u => u.username)).to.include('chioma'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Circles",
+      "item": [
+        {
+          "name": "My circles and invites",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "const office = pm.response.json().circles.find(c => c.name === 'Office Ajo');",
+                  "pm.test('includes Office Ajo', () => pm.expect(office).to.be.an('object'));",
+                  "pm.collectionVariables.set('officeAjoId', office.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Office Ajo in detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{officeAjoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{officeAjoId}}"
+              ]
+            },
+            "description": "Members in payout order, and every round with who has paid."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create a circle",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/circles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles"
+              ]
+            },
+            "description": "The creator becomes the organizer and takes the first seat.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman Circle\",\n  \"contributionKobo\": 1000000,\n  \"memberCount\": 2,\n  \"frequency\": \"weekly\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "pm.collectionVariables.set('newCircleId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invite Bola",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{newCircleId}}/invites",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{newCircleId}}",
+                "invites"
+              ]
+            },
+            "description": "By username or email. Only the organizer can invite.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usernameOrEmail\": \"bola\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.expect([201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start before every seat is accepted (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{newCircleId}}/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{newCircleId}}",
+                "start"
+              ]
+            },
+            "description": "Bola has not accepted, so the circle cannot start."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "pm.test('says why', () => pm.expect(pm.response.json().error.code).to.eql('CIRCLE_NOT_READY'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel the circle",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{newCircleId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{newCircleId}}",
+                "cancel"
+              ]
+            },
+            "description": "Only while forming. Cleans up the circle made above."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Rounds",
+      "description": "Round 2 of Office Ajo: Ada and Chioma pay, then Ada (the organizer) releases the pot to herself. Run once on fresh demo data; a second run finds the money already moved and gets 409s.",
+      "item": [
+        {
+          "name": "Ada pays her share",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{officeAjoId}}/rounds/current/contributions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{officeAjoId}}",
+                "rounds",
+                "current",
+                "contributions"
+              ]
+            },
+            "description": "Moves the contribution from Ada's wallet into the circle's pot."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.expect([201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ada pays again (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{officeAjoId}}/rounds/current/contributions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{officeAjoId}}",
+                "rounds",
+                "current",
+                "contributions"
+              ]
+            },
+            "description": "A new key is a new payment, and Ada has already paid this round."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "pm.test('already paid', () => pm.expect(pm.response.json().error.code).to.eql('ALREADY_CONTRIBUTED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Release before everyone has paid (409)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{officeAjoId}}/rounds/current/payout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{officeAjoId}}",
+                "rounds",
+                "current",
+                "payout"
+              ]
+            },
+            "description": "Chioma has not paid yet."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.expect([409]).to.include(pm.response.code));",
+                  "pm.test('not funded', () => pm.expect(pm.response.json().error.code).to.eql('ROUND_NOT_FUNDED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in as Chioma",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Starts a session. Postman's cookie jar keeps the `ajo.sid` cookie for the requests that follow.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"chioma@demo.ng\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('returns the user', () => pm.expect(pm.response.json().email).to.eql('chioma@demo.ng'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chioma pays her share",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{officeAjoId}}/rounds/current/contributions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{officeAjoId}}",
+                "rounds",
+                "current",
+                "contributions"
+              ]
+            },
+            "description": "The last share: the round becomes funded."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 201', () => pm.expect([201]).to.include(pm.response.code));",
+                  "pm.test('round funded', () => pm.expect(pm.response.json().currentRoundStatus).to.eql('funded'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chioma tries to release (403)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{officeAjoId}}/rounds/current/payout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{officeAjoId}}",
+                "rounds",
+                "current",
+                "payout"
+              ]
+            },
+            "description": "Only the organizer can release the pot."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 403', () => pm.expect([403]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log in as Ada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Starts a session. Postman's cookie jar keeps the `ajo.sid` cookie for the requests that follow.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ada@demo.ng\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('returns the user', () => pm.expect(pm.response.json().email).to.eql('ada@demo.ng'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ada releases the payout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/circles/{{officeAjoId}}/rounds/current/payout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "circles",
+                "{{officeAjoId}}",
+                "rounds",
+                "current",
+                "payout"
+              ]
+            },
+            "description": "Pays the pot to round 2's recipient (Ada) and opens round 3."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('round 3 open', () => pm.expect(pm.response.json().currentRound).to.eql(3));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Log out",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Ends the session on the server."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 204', () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me after logging out (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.expect([401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

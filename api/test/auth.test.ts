@@ -214,8 +214,12 @@ describe("cookie and rate limit settings", () => {
     expect(days).toBeCloseTo(7, 1);
   });
 
+  // loadConfig turns cookieSecure on for production; config.test.ts checks that part.
   it("marks the cookie Secure in production", async () => {
-    const prod = createApp({ ...deps, config: { ...deps.config, nodeEnv: "production" } });
+    const prod = createApp({
+      ...deps,
+      config: { ...deps.config, nodeEnv: "production", cookieSecure: true },
+    });
 
     const res = await request(prod)
       .post("/api/auth/register")
