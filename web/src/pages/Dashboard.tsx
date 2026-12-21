@@ -99,11 +99,14 @@ export function DashboardPage() {
         )}
       </div>
       {payout && (
-        <StatCard
-          label="Your next payout"
-          kobo={payout.contributionKobo * payout.memberCount}
-          footnote={`${payout.name} · you receive in round ${payout.myPayoutPosition}`}
-        />
+        // In a row like the cards above: StatCard's flex basis is a width, not a height.
+        <div className="flex">
+          <StatCard
+            label="Your next payout"
+            kobo={payout.contributionKobo * payout.memberCount}
+            footnote={`${payout.name} · you receive in round ${payout.myPayoutPosition}`}
+          />
+        </div>
       )}
 
       {invites.length > 0 && (
