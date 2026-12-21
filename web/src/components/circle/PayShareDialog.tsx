@@ -1,4 +1,4 @@
-import type { CircleDetailDto } from "@ajo/shared";
+import { formatNaira, type CircleDetailDto } from "@ajo/shared";
 import { Link } from "react-router";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -64,6 +64,7 @@ export function PayShareDialog({
             disabled={short}
             loading={pay.isPending}
             loadingText="Paying..."
+            aria-label={pay.isPending ? undefined : `Pay ${formatNaira(amount)}`}
             onClick={() => pay.mutate(undefined, { onSuccess: () => onOpenChange(false) })}
           >
             Pay <Money kobo={amount} />

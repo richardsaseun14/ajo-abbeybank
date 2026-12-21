@@ -54,6 +54,12 @@ describe("CircleDetailPage", () => {
     expect(screen.queryByRole("button", { name: /Pay my share/ })).not.toBeInTheDocument();
   });
 
+  it("still confirms my payment once my share completed the round", async () => {
+    setUp(fundedCircle());
+
+    expect(await screen.findByText("You have paid your share for this round.")).toBeInTheDocument();
+  });
+
   it("says when my wallet is short, with a way to top up", async () => {
     const circle = circleDetail();
     const short: Reply = [

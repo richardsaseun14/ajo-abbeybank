@@ -1,4 +1,4 @@
-import type { CircleDetailDto, MemberDto, RoundDto } from "@ajo/shared";
+import { formatNaira, type CircleDetailDto, type MemberDto, type RoundDto } from "@ajo/shared";
 import { ArrowRight, Check, Info, Lock } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -122,7 +122,8 @@ function RoundCard({
           <dd className="text-xs text-muted-foreground">A guide, not a deadline</dd>
         </div>
       </dl>
-      {round.status === "open" && (
+      {/* Also once funded, so whoever paid last still sees their payment confirmed. */}
+      {(round.status === "open" || circle.iPaidThisRound) && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <p className="text-sm text-muted-foreground">
             {circle.iPaidThisRound
@@ -130,7 +131,12 @@ function RoundCard({
               : "You have not paid your share for this round."}
           </p>
           {!circle.iPaidThisRound && (
-            <Button size="lg" onClick={() => setPayOpen(true)}>
+            <Button
+              size="lg"
+              // One clean name for screen readers; the amount sits in its own span.
+              aria-label={`Pay my share (${formatNaira(circle.contributionKobo)})`}
+              onClick={() => setPayOpen(true)}
+            >
               Pay my share (<Money kobo={circle.contributionKobo} />)
             </Button>
           )}
