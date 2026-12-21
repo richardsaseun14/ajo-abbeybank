@@ -1,10 +1,5 @@
 import { z } from "zod";
-import {
-  MAX_CONTRIBUTION_KOBO,
-  MAX_MEMBERS,
-  MIN_CONTRIBUTION_KOBO,
-  MIN_MEMBERS,
-} from "../money";
+import { MAX_CONTRIBUTION_KOBO, MAX_MEMBERS, MIN_CONTRIBUTION_KOBO, MIN_MEMBERS } from "../money";
 
 export const createCircleSchema = z.object({
   name: z.string().trim().min(3, "Use at least 3 characters").max(60),

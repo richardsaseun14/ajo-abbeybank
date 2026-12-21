@@ -2,7 +2,7 @@ import type { CreateCircleInput, MemberStatus } from "@ajo/shared";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbTx } from "../../db/client";
-import { circleMembers, circles, users } from "../../db/schema";
+import { circleMembers, circles, rounds, users } from "../../db/schema";
 
 // Queries only. The rules about who may do what live in circles.service.ts.
 
@@ -33,9 +33,8 @@ export async function insertOrganizer(tx: DbTx, circleId: string, userId: string
 }
 
 /**
- * Reads the circle and locks its row until the transaction ends. Everyone who
- * changes a circle or its members takes this lock first, so changes to one
- * circle happen one at a time. Different circles do not wait for each other.
+ * Reads the circle and locks its row until the transaction ends. Different
+ * circles do not wait for each other. Call it through lockCircleFor.
  */
 export async function lockCircle(tx: DbTx, circleId: string): Promise<CircleRow | undefined> {
   const [row] = await tx.select().from(circles).where(eq(circles.id, circleId)).for("update");
@@ -152,6 +151,11 @@ function selectCirclesSeenBy(db: Db | DbTx, userId: string, circleId?: string) {
         circleMembers,
         and(eq(circleMembers.circleId, circles.id), eq(circleMembers.status, "accepted")),
       ),
+      // The round not yet paid out; none before the start or after the end.
+      currentRound: sql<number | null>`(
+        SELECT ${rounds.number} FROM ${rounds}
+        WHERE ${rounds.circleId} = ${circles.id} AND ${rounds.status} <> 'paid_out'
+      )`,
     })
     .from(circles)
     .innerJoin(me, and(eq(me.circleId, circles.id), eq(me.userId, userId)))

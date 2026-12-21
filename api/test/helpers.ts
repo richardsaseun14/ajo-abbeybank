@@ -60,3 +60,13 @@ export function invite(organizer: Agent, circleId: string, usernameOrEmail: stri
 export function acceptInvite(agent: Agent, circleId: string) {
   return agent.post(`/api/circles/${circleId}/invites/accept`);
 }
+
+export function contribute(agent: Agent, circleId: string, key: string = randomUUID()) {
+  return agent
+    .post(`/api/circles/${circleId}/rounds/current/contributions`)
+    .set("Idempotency-Key", key);
+}
+
+export function releasePayout(agent: Agent, circleId: string, key: string = randomUUID()) {
+  return agent.post(`/api/circles/${circleId}/rounds/current/payout`).set("Idempotency-Key", key);
+}

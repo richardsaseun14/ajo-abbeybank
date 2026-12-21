@@ -9,10 +9,12 @@ import {
 import { Router } from "express";
 import { z } from "zod";
 import type { Db } from "../../db/client";
+import { readIdempotencyKey } from "../../lib/idempotency";
 import { notFound } from "../../lib/errors";
 import { requireAuth } from "../../middleware/require-auth";
 import { validateBody } from "../../middleware/validate";
 import * as service from "./circles.service";
+import * as rounds from "./rounds.service";
 
 // Spelled out on routes with validateBody, where Express cannot infer it.
 type CircleParams = { id: string };
@@ -62,13 +64,31 @@ export function circlesRoutes(db: Db): Router {
     res.status(204).end();
   });
 
-  router.put<CircleParams>("/:id/payout-order", validateBody(payoutOrderSchema), async (req, res) => {
-    const { userIds } = req.body as PayoutOrderInput;
-    res.json(await service.setPayoutOrder(db, req.userId, req.params.id, userIds));
-  });
+  router.put<CircleParams>(
+    "/:id/payout-order",
+    validateBody(payoutOrderSchema),
+    async (req, res) => {
+      const { userIds } = req.body as PayoutOrderInput;
+      res.json(await service.setPayoutOrder(db, req.userId, req.params.id, userIds));
+    },
+  );
 
   router.post("/:id/cancel", async (req, res) => {
     res.json(await service.cancelCircle(db, req.userId, req.params.id));
+  });
+
+  router.post("/:id/start", async (req, res) => {
+    res.json(await rounds.startCircle(db, req.userId, req.params.id));
+  });
+
+  router.post("/:id/rounds/current/contributions", async (req, res) => {
+    const key = readIdempotencyKey(req);
+    res.status(201).json(await rounds.contribute(db, req.userId, req.params.id, key));
+  });
+
+  router.post("/:id/rounds/current/payout", async (req, res) => {
+    const key = readIdempotencyKey(req);
+    res.json(await rounds.releasePayout(db, req.userId, req.params.id, key));
   });
 
   return router;

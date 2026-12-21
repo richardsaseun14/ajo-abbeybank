@@ -3,6 +3,7 @@ import type {
   CircleListDto,
   CircleSummaryDto,
   CreateCircleInput,
+  RoundDto,
 } from "@ajo/shared";
 import { withTransaction, type Db, type DbTx } from "../../db/client";
 import { conflict, forbidden, notFound, unprocessable } from "../../lib/errors";
@@ -12,7 +13,10 @@ import {
   getBalance,
   getCirclePotAccountId,
 } from "../ledger/accounts.repository";
+import { isInCircle, lockCircleFor } from "./circle-access";
 import * as repo from "./circles.repository";
+import { expectedDueDate } from "./due-date";
+import { listContributions, listRounds } from "./rounds.repository";
 
 /** Creates the circle, its organizer and its pot together. */
 export function createCircle(
@@ -45,15 +49,38 @@ export async function getCircleDetail(
   const found = await repo.findCircleForUser(db, circleId, actorId);
   if (!found) throw notFound("Circle");
 
+  const { circle } = found;
   const members = await repo.listMembers(db, circleId);
+  const roundRows = await listRounds(db, circleId);
+  const paid = await listContributions(db, circleId);
   const potKobo = await getBalance(db, await getCirclePotAccountId(db, circleId));
+
+  const rounds: RoundDto[] = roundRows.map((round) => ({
+    number: round.number,
+    recipientUserId: round.recipientUserId,
+    status: round.status,
+    openedAt: round.openedAt.toISOString(),
+    paidOutAt: round.paidOutAt?.toISOString() ?? null,
+    contributedUserIds: paid.filter((c) => c.roundId === round.id).map((c) => c.userId),
+    // startedAt is always set once a round exists.
+    expectedDueDate: expectedDueDate(
+      circle.startedAt!,
+      circle.frequency,
+      round.number,
+    ).toISOString(),
+  }));
+  const current = rounds.find((round) => round.number === found.currentRound);
+
   return {
     ...toSummary(found),
-    organizerId: found.circle.organizerId,
-    startedAt: found.circle.startedAt?.toISOString() ?? null,
+    organizerId: circle.organizerId,
+    startedAt: circle.startedAt?.toISOString() ?? null,
     potKobo,
-    members: members.map((member) => ({ ...member, contributedThisRound: false })),
-    rounds: [], // No circle can start yet, so there are no rounds to read.
+    members: members.map((member) => ({
+      ...member,
+      contributedThisRound: current?.contributedUserIds.includes(member.userId) ?? false,
+    })),
+    rounds,
   };
 }
 
@@ -64,7 +91,10 @@ export function inviteMember(
   usernameOrEmail: string,
 ): Promise<CircleDetailDto> {
   return withTransaction(db, async (tx) => {
-    const { circle } = await lockFormingCircle(tx, actorId, circleId, "organizer");
+    const { circle } = await lockCircleFor(tx, actorId, circleId, {
+      status: "forming",
+      role: "organizer",
+    });
 
     const userId = await findUserIdByUsernameOrEmail(tx, usernameOrEmail);
     if (!userId) throw notFound("User");
@@ -84,7 +114,7 @@ export function inviteMember(
 
 export function acceptInvite(db: Db, actorId: string, circleId: string): Promise<CircleDetailDto> {
   return withTransaction(db, async (tx) => {
-    const { me } = await lockFormingCircle(tx, actorId, circleId);
+    const { me } = await lockCircleFor(tx, actorId, circleId, { status: "forming" });
     assertInvited(me);
 
     const order = await repo.listPayoutOrder(tx, circleId);
@@ -98,7 +128,7 @@ export function acceptInvite(db: Db, actorId: string, circleId: string): Promise
 
 export function declineInvite(db: Db, actorId: string, circleId: string): Promise<void> {
   return withTransaction(db, async (tx) => {
-    const { me } = await lockFormingCircle(tx, actorId, circleId);
+    const { me } = await lockCircleFor(tx, actorId, circleId, { status: "forming" });
     assertInvited(me);
     await repo.updateMember(tx, circleId, actorId, { status: "declined", payoutPosition: null });
   });
@@ -106,7 +136,7 @@ export function declineInvite(db: Db, actorId: string, circleId: string): Promis
 
 export function leaveCircle(db: Db, actorId: string, circleId: string): Promise<void> {
   return withTransaction(db, async (tx) => {
-    const { me } = await lockFormingCircle(tx, actorId, circleId);
+    const { me } = await lockCircleFor(tx, actorId, circleId, { status: "forming" });
     if (me.role === "organizer") {
       throw forbidden("The organizer cannot leave. Cancel the circle instead");
     }
@@ -127,7 +157,7 @@ export function setPayoutOrder(
   userIds: string[],
 ): Promise<CircleDetailDto> {
   return withTransaction(db, async (tx) => {
-    await lockFormingCircle(tx, actorId, circleId, "organizer");
+    await lockCircleFor(tx, actorId, circleId, { status: "forming", role: "organizer" });
 
     if (!hasSameMembers(userIds, await repo.listPayoutOrder(tx, circleId))) {
       throw unprocessable(
@@ -142,38 +172,11 @@ export function setPayoutOrder(
 
 export function cancelCircle(db: Db, actorId: string, circleId: string): Promise<CircleDetailDto> {
   return withTransaction(db, async (tx) => {
-    await lockFormingCircle(tx, actorId, circleId, "organizer");
+    await lockCircleFor(tx, actorId, circleId, { status: "forming", role: "organizer" });
     await repo.setCircleCancelled(tx, circleId);
     return getCircleDetail(tx, actorId, circleId);
   });
 }
-
-/**
- * The gate every change passes through. It locks the circle, then checks in
- * this order: may you know it exists (404), may you do this (403), and is the
- * circle still at a stage where it can be done (409).
- */
-async function lockFormingCircle(
-  tx: DbTx,
-  actorId: string,
-  circleId: string,
-  requiredRole?: "organizer",
-): Promise<{ circle: repo.CircleRow; me: repo.MemberRow }> {
-  const circle = await repo.lockCircle(tx, circleId);
-  const me = await repo.findMember(tx, circleId, actorId);
-  if (!circle || !me || !isInCircle(me)) throw notFound("Circle");
-
-  if (requiredRole === "organizer" && me.role !== "organizer") {
-    throw forbidden("Only the organizer can do that");
-  }
-  if (circle.status !== "forming") {
-    throw conflict("CIRCLE_NOT_FORMING", "This circle can no longer be changed");
-  }
-  return { circle, me };
-}
-
-const isInCircle = (member: repo.MemberRow) =>
-  member.status === "accepted" || member.status === "invited";
 
 function assertInvited(member: repo.MemberRow): void {
   if (member.status !== "invited") {
@@ -191,7 +194,13 @@ function hasSameMembers(userIds: string[], expected: string[]): boolean {
 
 type CircleForUser = NonNullable<Awaited<ReturnType<typeof repo.findCircleForUser>>>;
 
-function toSummary({ circle, myRole, myStatus, acceptedCount }: CircleForUser): CircleSummaryDto {
+function toSummary({
+  circle,
+  myRole,
+  myStatus,
+  acceptedCount,
+  currentRound,
+}: CircleForUser): CircleSummaryDto {
   return {
     id: circle.id,
     name: circle.name,
@@ -202,6 +211,6 @@ function toSummary({ circle, myRole, myStatus, acceptedCount }: CircleForUser): 
     frequency: circle.frequency,
     myRole,
     myStatus,
-    currentRound: null, // No circle can start yet.
+    currentRound,
   };
 }
