@@ -16,7 +16,8 @@
     "dev": "concurrently -n api,web -c blue,magenta \"npm run dev -w api\" \"npm run dev -w web\"",
     "db:migrate": "npm run db:migrate -w api",
     "db:seed": "npm run db:seed -w api",
-    "db:reset": "docker compose down -v && docker compose up -d --wait postgres && npm run db:migrate && npm run db:seed"
+    "db:reset": "docker compose down -v && docker compose up -d --wait postgres && npm run db:migrate && npm run db:seed",
+    "e2e": "npm run e2e -w web"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

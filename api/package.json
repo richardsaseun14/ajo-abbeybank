@@ -9,7 +9,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=../.env src/db/migrate.ts",
-    "db:seed": "tsx --env-file=../.env src/db/seed.ts"
+    "db:seed": "tsx --env-file=../.env src/db/seed.ts",
+    "e2e:reset": "NODE_ENV=test tsx --env-file=../.env test/e2e-reset.ts",
+    "e2e:serve": "NODE_ENV=test PORT=4100 tsx --env-file=../.env src/server.ts"
   },
   "dependencies": {
     "@ajo/shared": "*",
