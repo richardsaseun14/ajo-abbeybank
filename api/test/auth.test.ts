@@ -92,6 +92,8 @@ describe("register", () => {
     ["a username with spaces", { username: "a b c" }],
     ["a short password", { password: "1234567" }],
     ["a blank display name", { displayName: "   " }],
+    ["a one-letter display name", { displayName: "A" }],
+    ["a display name over 60 characters", { displayName: "a".repeat(61) }],
   ])("rejects %s with 400", async (_name, change) => {
     const res = await request(app)
       .post("/api/auth/register")
@@ -184,6 +186,15 @@ describe("me", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ...user, displayName: "Ada O." });
     expect((await agent.get("/api/auth/me")).body).toEqual(res.body);
+  });
+
+  it("PATCH /me accepts 2 to 60 characters", async () => {
+    const agent = makeAgent(app);
+    await registerUser(agent, "ada");
+
+    expect((await agent.patch("/api/me").send({ displayName: "A" })).status).toBe(400);
+    expect((await agent.patch("/api/me").send({ displayName: "Al" })).status).toBe(200);
+    expect((await agent.patch("/api/me").send({ displayName: "a".repeat(60) })).status).toBe(200);
   });
 
   it("PATCH /me requires a session", async () => {

@@ -1,6 +1,6 @@
 import type { WalletDto, WalletTxPage } from "@ajo/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
-import type { Db } from "../../db/client";
+import type { Db, DbTx } from "../../db/client";
 import {
   circles,
   ledgerEntries,
@@ -14,18 +14,31 @@ import { postTransaction } from "../ledger/ledger.service";
 
 const PAGE_SIZE = 20;
 
-export async function getWallet(db: Db, userId: string): Promise<WalletDto> {
+export async function getWallet(db: Db | DbTx, userId: string): Promise<WalletDto> {
   const walletId = await getWalletAccountId(db, userId);
-  return { balanceKobo: await getBalance(db, walletId) };
+  const ofType = (type: "contribution" | "payout") => sql`${ledgerTransactions.type} = ${type}`;
+  const sum = (type: "contribution" | "payout") =>
+    sql`COALESCE(SUM(${ledgerEntries.amountKobo}) FILTER (WHERE ${ofType(type)}), 0)`;
+  const count = (type: "contribution" | "payout") => sql`COUNT(*) FILTER (WHERE ${ofType(type)})`;
+
+  // One pass over the wallet's entries. Contributions are stored as negative
+  // amounts (money leaving), so their sum is negated to report a positive total.
+  const [totals] = await db
+    .select({
+      paidIntoCirclesKobo: sql`-${sum("contribution")}`.mapWith(Number),
+      contributionCount: count("contribution").mapWith(Number),
+      receivedFromCirclesKobo: sum("payout").mapWith(Number),
+      payoutCount: count("payout").mapWith(Number),
+    })
+    .from(ledgerEntries)
+    .innerJoin(ledgerTransactions, eq(ledgerTransactions.id, ledgerEntries.transactionId))
+    .where(eq(ledgerEntries.accountId, walletId));
+
+  return { balanceKobo: await getBalance(db, walletId), ...totals! };
 }
 
 /** Adds play money: a ledger transaction from the system account to the wallet. */
-export function topUp(
-  db: Db,
-  userId: string,
-  amountKobo: number,
-  key: string,
-): Promise<WalletDto> {
+export function topUp(db: Db, userId: string, amountKobo: number, key: string): Promise<WalletDto> {
   const request = { userId, key, operation: `topup:${amountKobo}` };
 
   return runIdempotent(db, request, async (tx) => {
@@ -39,7 +52,7 @@ export function topUp(
         { accountId: walletId, amountKobo },
       ],
     });
-    return { balanceKobo: await getBalance(tx, walletId) };
+    return getWallet(tx, userId);
   });
 }
 
@@ -72,6 +85,11 @@ export async function listTransactions(
       circleId: ledgerTransactions.circleId,
       circleName: circles.name,
       roundNumber: rounds.number,
+      // A running total: this entry plus every older one. Older rows always
+      // pass the cursor filter, so the total is right on every page.
+      balanceAfterKobo: sql<number>`SUM(${ledgerEntries.amountKobo}) OVER (
+        ORDER BY ${ledgerEntries.createdAt}, ${ledgerEntries.id}
+      )`.mapWith(Number),
       createdAt: ledgerEntries.createdAt,
     })
     .from(ledgerEntries)

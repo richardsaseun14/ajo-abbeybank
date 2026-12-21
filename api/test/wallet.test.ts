@@ -28,7 +28,13 @@ describe("top-up", () => {
     const res = await topUp(ada, 500_000);
 
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ balanceKobo: 500_000 });
+    expect(res.body).toEqual({
+      balanceKobo: 500_000,
+      paidIntoCirclesKobo: 0,
+      contributionCount: 0,
+      receivedFromCirclesKobo: 0,
+      payoutCount: 0,
+    });
     expect(await balance(ada)).toBe(500_000);
   });
 
@@ -70,11 +76,21 @@ describe("top-up", () => {
     expect(await balance(ada)).toBe(500_000);
   });
 
-  it.each([0, 99, -500, 100.5, 100_000_001, "500000"])("rejects amount %s with 400", async (amount) => {
-    const res = await topUp(ada, amount as number);
+  it.each([0, 9_999, -500, 10_000.5, 100_000_001, "500000"])(
+    "rejects amount %s with 400",
+    async (amount) => {
+      const res = await topUp(ada, amount as number);
 
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("VALIDATION_FAILED");
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe("VALIDATION_FAILED");
+    },
+  );
+
+  it("accepts the smallest and largest amounts", async () => {
+    await topUp(ada, 10_000).expect(201);
+    await topUp(ada, 100_000_000).expect(201);
+
+    expect(await balance(ada)).toBe(100_010_000);
   });
 });
 
@@ -100,13 +116,14 @@ describe("transaction history", () => {
         circleId: null,
         circleName: null,
         roundNumber: null,
+        balanceAfterKobo: 500_000,
         createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/),
       },
     ]);
   });
 
   it("pages newest first, 20 at a time, without gaps or repeats", async () => {
-    for (let i = 0; i < 25; i++) await topUp(ada, 1_000 + i);
+    for (let i = 0; i < 25; i++) await topUp(ada, 10_000 + i);
     // Put all 25 within the same millisecond. Postgres stores microseconds but
     // JavaScript dates do not, so a date-based cursor would skip or repeat rows.
     await db.execute(sql`
@@ -121,12 +138,23 @@ describe("transaction history", () => {
     expect(page1.items).toHaveLength(20);
     expect(page2.items).toHaveLength(5);
     expect(page2.nextCursor).toBeNull();
-    const amounts = [...page1.items, ...page2.items].map((t: { amountKobo: number }) => t.amountKobo);
-    expect(amounts).toEqual(Array.from({ length: 25 }, (_, i) => 1_024 - i));
+    const items: { amountKobo: number; balanceAfterKobo: number }[] = [
+      ...page1.items,
+      ...page2.items,
+    ];
+    expect(items.map((t) => t.amountKobo)).toEqual(
+      Array.from({ length: 25 }, (_, i) => 10_024 - i),
+    );
+    // Each row's balance is everything up to and including it, even across pages.
+    items.forEach((t, i) => {
+      const upToHere = items.slice(i).reduce((sum, older) => sum + older.amountKobo, 0);
+      expect(t.balanceAfterKobo).toBe(upToHere);
+    });
+    expect(items[0]!.balanceAfterKobo).toBe(await balance(ada));
   });
 
   it("has no next page when exactly 20 items exist", async () => {
-    for (let i = 0; i < 20; i++) await topUp(ada, 1_000);
+    for (let i = 0; i < 20; i++) await topUp(ada, 10_000);
 
     const res = await history(ada);
 

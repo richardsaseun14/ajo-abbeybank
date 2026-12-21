@@ -303,6 +303,24 @@ describe("viewing a circle", () => {
     expect(res.body.error).toEqual({ code: "NOT_FOUND", message: "Circle not found" });
   });
 
+  it("tells the invitee who organizes the circle", async () => {
+    const { id } = await createCircle(ada);
+    await bola.patch("/api/me").send({ displayName: "Bola Ade" }).expect(200);
+    await ada.patch("/api/me").send({ displayName: "Ada Okafor" }).expect(200);
+    await invite(ada, id, "bola").expect(201);
+
+    const [asInvitee] = (await bola.get("/api/circles")).body.invites;
+    const [asOrganizer] = (await ada.get("/api/circles")).body.circles;
+
+    expect(asInvitee).toMatchObject({
+      organizerName: "Ada Okafor",
+      myPayoutPosition: null,
+      currentRoundStatus: null,
+      iPaidThisRound: false,
+    });
+    expect(asOrganizer).toMatchObject({ organizerName: "Ada Okafor", myPayoutPosition: 1 });
+  });
+
   it("is allowed while invited, and never shows emails", async () => {
     const { id } = await createCircle(ada);
     await invite(ada, id, "bola").expect(201);

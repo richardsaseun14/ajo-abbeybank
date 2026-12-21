@@ -11,7 +11,14 @@ export type PublicUser = {
 /** Another user, as shown in search results. No email: that stays private. */
 export type PublicUserSummary = Pick<PublicUser, "id" | "username" | "displayName">;
 
-export type WalletDto = { balanceKobo: number };
+export type WalletDto = {
+  balanceKobo: number;
+  /** All contributions this wallet has paid, as a positive amount. */
+  paidIntoCirclesKobo: number;
+  contributionCount: number;
+  receivedFromCirclesKobo: number;
+  payoutCount: number;
+};
 
 /** One line of a wallet's history, seen from that wallet. */
 export type WalletTxDto = {
@@ -22,6 +29,8 @@ export type WalletTxDto = {
   circleId: string | null;
   circleName: string | null;
   roundNumber: number | null;
+  /** The wallet balance straight after this transaction. */
+  balanceAfterKobo: number;
   createdAt: string;
 };
 
@@ -49,6 +58,11 @@ export type CircleSummaryDto = {
   myStatus: MemberStatus;
   /** Null until the circle starts, and again once it is completed. */
   currentRound: number | null;
+  currentRoundStatus: "open" | "funded" | null;
+  /** Only the organizer invites, so this is also who sent an invite. */
+  organizerName: string;
+  myPayoutPosition: number | null;
+  iPaidThisRound: boolean;
 };
 
 export type CircleListDto = { circles: CircleSummaryDto[]; invites: CircleSummaryDto[] };

@@ -2,7 +2,8 @@ import { z } from "zod";
 
 // Lower-cased so "Ada@x.ng" and "ada@x.ng" can never be two accounts.
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email address"));
-const displayName = z.string().trim().min(1, "Enter your name").max(50);
+const nameLength = "Use 2 to 60 characters";
+const displayName = z.string().trim().min(2, nameLength).max(60, nameLength);
 
 export const registerSchema = z.object({
   email,

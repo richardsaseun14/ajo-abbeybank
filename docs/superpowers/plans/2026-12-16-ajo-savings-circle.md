@@ -427,7 +427,7 @@ The user supplied a full frontend design (see "Design source" under Task 9). The
 - Limits follow the design: `MIN_TOPUP_KOBO = 10_000` (NGN 100); `displayName` 2-60 characters on register and profile.
 - `WalletDto` gains `paidIntoCirclesKobo`, `contributionCount`, `receivedFromCirclesKobo`, `payoutCount` (wallet summary cards).
 - `WalletTxDto` gains `balanceAfterKobo`: the wallet balance right after that transaction (running sum in Postgres, ordered by created_at, id).
-- `CircleSummaryDto` gains `organizerName`, `invitedByName: string | null`, `myPayoutPosition: number | null`, `currentRoundStatus: "open" | "funded" | null`, `iPaidThisRound: boolean` (dashboard "Due now", "Your next payout", invite card).
+- `CircleSummaryDto` gains `organizerName` (only the organizer invites, so this is also the inviter), `myPayoutPosition: number | null`, `currentRoundStatus: "open" | "funded" | null`, `iPaidThisRound: boolean` (dashboard "Due now", "Your next payout", invite card).
 
 - [ ] **Step 1:** Write failing tests for each addition (limits at their edges, totals and counts after a full circle, running balance across pages, summary fields for organizer, member and invitee).
 - [ ] **Step 2:** Run them. Expected: FAIL.

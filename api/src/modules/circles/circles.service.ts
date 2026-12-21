@@ -194,23 +194,16 @@ function hasSameMembers(userIds: string[], expected: string[]): boolean {
 
 type CircleForUser = NonNullable<Awaited<ReturnType<typeof repo.findCircleForUser>>>;
 
-function toSummary({
-  circle,
-  myRole,
-  myStatus,
-  acceptedCount,
-  currentRound,
-}: CircleForUser): CircleSummaryDto {
+function toSummary({ circle, currentRoundStatus, ...mine }: CircleForUser): CircleSummaryDto {
   return {
     id: circle.id,
     name: circle.name,
     status: circle.status,
     contributionKobo: circle.contributionKobo,
     memberCount: circle.memberCount,
-    acceptedCount,
     frequency: circle.frequency,
-    myRole,
-    myStatus,
-    currentRound,
+    ...mine,
+    // A paid-out round is never current, so only these two can appear.
+    currentRoundStatus: currentRoundStatus as CircleSummaryDto["currentRoundStatus"],
   };
 }

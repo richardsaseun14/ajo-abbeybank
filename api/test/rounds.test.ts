@@ -322,6 +322,34 @@ describe("paying out", () => {
   });
 });
 
+describe("my place in the circle list", () => {
+  const mine = async (agent: Agent) => (await agent.get("/api/circles")).body.circles[0];
+
+  it("follows my payment through the round", async () => {
+    const id = await activeCircle();
+    await contribute(ada, id).expect(201); // someone else paying does not count as me
+    expect(await mine(bola)).toMatchObject({
+      myPayoutPosition: 2,
+      currentRound: 1,
+      currentRoundStatus: "open",
+      iPaidThisRound: false,
+    });
+
+    await contribute(bola, id).expect(201);
+    expect(await mine(bola)).toMatchObject({ currentRoundStatus: "open", iPaidThisRound: true });
+
+    await contribute(chidi, id).expect(201);
+    expect(await mine(bola)).toMatchObject({ currentRoundStatus: "funded", iPaidThisRound: true });
+
+    await releasePayout(ada, id).expect(200);
+    expect(await mine(bola)).toMatchObject({
+      currentRound: 2,
+      currentRoundStatus: "open",
+      iPaidThisRound: false,
+    });
+  });
+});
+
 describe("a full circle", () => {
   async function runToTheEnd(id: string): Promise<void> {
     for (let round = 1; round <= 3; round++) {
@@ -343,12 +371,24 @@ describe("a full circle", () => {
       [3, "paid_out"],
     ]);
     for (const agent of [ada, bola, chidi]) expect(await balance(agent)).toBe(START_BALANCE);
+    expect((await bola.get("/api/wallet")).body).toEqual({
+      balanceKobo: START_BALANCE,
+      paidIntoCirclesKobo: 3 * AMOUNT,
+      contributionCount: 3,
+      receivedFromCirclesKobo: 3 * AMOUNT,
+      payoutCount: 1,
+    });
     const listed = (await bola.get("/api/circles")).body.circles[0];
-    expect(listed).toMatchObject({ status: "completed", currentRound: null });
+    expect(listed).toMatchObject({
+      status: "completed",
+      currentRound: null,
+      currentRoundStatus: null,
+      iPaidThisRound: false,
+    });
     expect((await contribute(bola, id)).body.error.code).toBe("CIRCLE_NOT_ACTIVE");
   });
 
-  it("keeps the ledger balanced: entries sum to zero, every balance matches its entries", async () => {
+  it("keeps the ledger balanced: entries sum to zero, balances match entries", async () => {
     const id = await activeCircle();
     await runToTheEnd(id);
 

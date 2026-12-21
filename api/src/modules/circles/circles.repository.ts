@@ -1,8 +1,8 @@
 import type { CreateCircleInput, MemberStatus } from "@ajo/shared";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, DbTx } from "../../db/client";
-import { circleMembers, circles, rounds, users } from "../../db/schema";
+import { circleMembers, circles, contributions, rounds, users } from "../../db/schema";
 
 // Queries only. The rules about who may do what live in circles.service.ts.
 
@@ -142,29 +142,40 @@ export async function findCircleForUser(db: Db | DbTx, circleId: string, userId:
  */
 function selectCirclesSeenBy(db: Db | DbTx, userId: string, circleId?: string) {
   const me = alias(circleMembers, "me");
-  return db
-    .select({
-      circle: circles,
-      myRole: me.role,
-      myStatus: me.status,
-      acceptedCount: db.$count(
-        circleMembers,
-        and(eq(circleMembers.circleId, circles.id), eq(circleMembers.status, "accepted")),
-      ),
-      // The round not yet paid out; none before the start or after the end.
-      currentRound: sql<number | null>`(
-        SELECT ${rounds.number} FROM ${rounds}
-        WHERE ${rounds.circleId} = ${circles.id} AND ${rounds.status} <> 'paid_out'
-      )`,
-    })
-    .from(circles)
-    .innerJoin(me, and(eq(me.circleId, circles.id), eq(me.userId, userId)))
-    .where(
-      and(
-        inArray(me.status, ["accepted", "invited"]),
-        circleId ? eq(circles.id, circleId) : undefined,
-      ),
-    );
+  const organizer = alias(users, "organizer");
+  // The round not yet paid out. There is at most one; none before the start or after the end.
+  const current = alias(rounds, "current");
+  return (
+    db
+      .select({
+        circle: circles,
+        myRole: me.role,
+        myStatus: me.status,
+        myPayoutPosition: me.payoutPosition,
+        organizerName: organizer.displayName,
+        acceptedCount: db.$count(
+          circleMembers,
+          and(eq(circleMembers.circleId, circles.id), eq(circleMembers.status, "accepted")),
+        ),
+        currentRound: current.number,
+        currentRoundStatus: current.status,
+        iPaidThisRound: sql<boolean>`EXISTS (
+          SELECT 1 FROM ${contributions}
+          WHERE ${contributions.roundId} = ${current.id} AND ${contributions.userId} = ${userId}
+        )`,
+      })
+      .from(circles)
+      .innerJoin(me, and(eq(me.circleId, circles.id), eq(me.userId, userId)))
+      .innerJoin(organizer, eq(organizer.id, circles.organizerId))
+      // Left join: only a running circle has a current round.
+      .leftJoin(current, and(eq(current.circleId, circles.id), ne(current.status, "paid_out")))
+      .where(
+        and(
+          inArray(me.status, ["accepted", "invited"]),
+          circleId ? eq(circles.id, circleId) : undefined,
+        ),
+      )
+  );
 }
 
 /** Everyone ever invited, in payout order, then by when they were invited. */
